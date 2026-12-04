@@ -193,6 +193,9 @@ pressed mid-animation; only reordering z (AnimatedContent `targetContentZIndex`)
 can tap through any transition. Earlier guards (RESUMED-only taps, whole-screen touch-eating overlay,
 a 400ms debounce) froze the app or swallowed taps.
 
+**Artist page.** Header, then an "Albums" row (every album holding one of the artist's songs, newest
+first; covers share `album-<id>` with the album page), then "Songs".
+
 **Routes** (AriaRoot): `home`, `search`, `album/<id>`, `artist/<Uri-encoded name>`, `settings`, `fonts`,
 `typeface`, `folders`, `tags/<songId>`. Always open artists through `library.mainArtist(name)` so
 "A feat. B" lands on A. From now playing, `onOpenArtist` / `onOpenAlbum` close the player first.

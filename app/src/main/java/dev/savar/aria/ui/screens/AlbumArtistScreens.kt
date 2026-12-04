@@ -6,6 +6,11 @@ package dev.savar.aria.ui.screens
 
 import dev.savar.aria.ui.theme.pill
 import dev.savar.aria.ui.theme.albumArtShape
+import dev.savar.aria.ui.theme.rounded
+import dev.savar.aria.data.Album
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import dev.savar.aria.ui.components.ArtistImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -191,9 +196,17 @@ fun ArtistScreen(
     onBack: () -> Unit,
     photoOpen: Boolean,
     onViewPhoto: (Artist, Rect) -> Unit,
+    onAlbum: (Long) -> Unit,
 ) {
     val artists by container.library.artists.collectAsStateWithLifecycle()
     val artist = artists.firstOrNull { it.name == name }
+    // The artist's albums: any album holding one of their songs (so "A feat. B" tracks count), newest first.
+    val allAlbums by container.library.albums.collectAsStateWithLifecycle()
+    val albums = remember(artist, allAlbums) {
+        val ids = artist?.songs?.mapTo(HashSet()) { it.id }.orEmpty()
+        allAlbums.filter { a -> a.songs.any { it.id in ids } }
+            .sortedWith(compareByDescending<Album> { it.year }.thenBy { it.title.lowercase() })
+    }
     // Where the header photo is, so the full-screen viewer can grow out of it (and back into it).
     var photoBounds by remember { mutableStateOf(Rect.Zero) }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = { BackTopBar(onBack = onBack) }) { padding ->
@@ -224,10 +237,53 @@ fun ArtistScreen(
                     Spacer(Modifier.height(12.dp))
                 }
             }
+            if (albums.isNotEmpty()) {
+                item(key = "albums") {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        SectionTitle("Albums")
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(albums, key = { it.id }) { album -> ArtistAlbumTile(album) { onAlbum(album.id) } }
+                        }
+                    }
+                }
+                item(key = "songs-title") { SectionTitle("Songs") }
+            }
             itemsIndexed(artist.songs, key = { _, s -> s.id }) { index, song ->
                 SongRow(song, song.id == player.currentId, actions, onClick = { vm.play(artist.songs, index) })
             }
             item { NavBarSpacer() }
         }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+/** An album on the artist page; its cover morphs into the album page like the Albums tab's. */
+@Composable
+private fun ArtistAlbumTile(album: Album, onClick: () -> Unit) {
+    Column(Modifier.width(140.dp).clip(rounded(12.dp)).clickable(onClick = onClick)) {
+        ArtImage(
+            album.art.copy(sizePx = 400),
+            Modifier.sharedArt("album-${album.id}").size(140.dp),
+            albumArtShape(),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(album.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            if (album.year > 0) "${album.year}" else "${album.songs.size} songs",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }

@@ -271,6 +271,7 @@ private fun Library(container: AppContainer) {
                             onBack = { back() },
                             photoOpen = photoViewer != null,
                             onViewPhoto = { a, bounds -> photoViewer = a to bounds },
+                            onAlbum = { id -> go("album/$id") },
                         )
                         r == "settings" -> SettingsScreen(
                             container,
