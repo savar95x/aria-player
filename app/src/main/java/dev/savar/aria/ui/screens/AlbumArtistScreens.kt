@@ -240,7 +240,7 @@ fun ArtistScreen(
             if (albums.isNotEmpty()) {
                 item(key = "albums") {
                     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                        SectionTitle("Albums")
+                        ArtistSection("Albums")
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -249,7 +249,7 @@ fun ArtistScreen(
                         }
                     }
                 }
-                item(key = "songs-title") { SectionTitle("Songs") }
+                item(key = "songs-title") { ArtistSection("Songs") }
             }
             itemsIndexed(artist.songs, key = { _, s -> s.id }) { index, song ->
                 SongRow(song, song.id == player.currentId, actions, onClick = { vm.play(artist.songs, index) })
@@ -260,7 +260,7 @@ fun ArtistScreen(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun ArtistSection(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
