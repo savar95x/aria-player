@@ -125,6 +125,9 @@ app/src/main/java/dev/savar/aria/
     Lyrics.kt          File tags first, then LRCLIB (/api/get needs album+duration, else /api/search);
                        cached in filesDir/lyrics
                        Enhanced LRC (per-word <mm:ss> stamps, v1:/bg: voice labels) is stripped to plain lines
+                       Manual fixes: ⋮ → "Change lyrics" (shown while lyrics are open) forgets the cache and opens
+                       a search that lists LRCLIB results to pick from (length vs the song's shown), or
+                       "Paste your own" (plain or LRC) for songs no service has. Picks/pastes beat file tags.
     ArtistPhotos.kt    Deezer (matched through the user's own albums) + Wikipedia; user overrides;
                        files in filesDir/artists (format documented in the class)
     SettingsStore      DataStore prefs (theme, AMOLED, dynamic colour, Google Font + text size/weight/

@@ -50,6 +50,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.style.TextOverflow
+import dev.savar.aria.data.LyricsCandidate
+import dev.savar.aria.ui.components.formatDuration
+import kotlinx.coroutines.launch
 import dev.savar.aria.data.LyricLine
 import dev.savar.aria.data.Lyrics
 import dev.savar.aria.data.LyricsState
@@ -61,7 +71,7 @@ import kotlinx.coroutines.delay
 fun LyricsPane(
     state: LyricsState,
     vm: PlayerViewModel,
-    onSearch: (String) -> Unit,
+    finder: LyricsFinder,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth().fadingEdges()) {
@@ -85,8 +95,9 @@ fun LyricsPane(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
-            is LyricsState.NotFound -> ManualSearch("No lyrics found for this one", state.query, onSearch, Modifier.align(Alignment.Center))
-            is LyricsState.Failed -> ManualSearch("Couldn't reach the lyrics service", state.query, onSearch, Modifier.align(Alignment.Center))
+            is LyricsState.NotFound -> ManualSearch("No lyrics found for this one", state.query, finder)
+            is LyricsState.Failed -> ManualSearch("Couldn't reach the lyrics service", state.query, finder)
+            is LyricsState.Editing -> ManualSearch("Find the right lyrics", state.query, finder)
         }
     }
 }
@@ -170,24 +181,137 @@ private fun SyncedLyrics(lines: List<LyricLine>, vm: PlayerViewModel) {
     }
 }
 
+/** What the search/paste screen can do; wired to LyricsRepository by the now-playing screen. */
+class LyricsFinder(
+    /** null = couldn't reach LRCLIB. */
+    val search: suspend (String) -> List<LyricsCandidate>?,
+    val choose: (Lyrics) -> Unit,
+    val paste: (String) -> Unit,
+    /** The song's own length, to show how close each result is. */
+    val songDurationMs: Long,
+)
+
+/**
+ * Search LRCLIB and **pick** the right result (Aria used to keep the first hit, and a wrong one
+ * stuck), or paste your own lyrics for songs no service has (YouTube-only releases etc.).
+ */
 @Composable
-private fun ManualSearch(title: String, initial: String, onSearch: (String) -> Unit, modifier: Modifier) {
+private fun ManualSearch(title: String, initial: String, finder: LyricsFinder) {
     var query by remember(initial) { mutableStateOf(initial) }
-    Column(
-        modifier.fillMaxWidth().padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            label = { Text("Song and artist") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        FilledTonalButton(shape = pill(), onClick = { onSearch(query) }, enabled = query.isNotBlank()) { Text("Search lyrics") }
+    var results by remember(initial) { mutableStateOf<List<LyricsCandidate>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var offline by remember { mutableStateOf(false) }
+    var pasting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun run() {
+        if (query.isBlank()) return
+        searching = true
+        scope.launch {
+            val found = finder.search(query)
+            offline = found == null
+            results = found.orEmpty()
+            searching = false
+        }
     }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    label = { Text("Song and artist") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { run() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(shape = pill(), onClick = { run() }, enabled = query.isNotBlank() && !searching) {
+                        Text("Search")
+                    }
+                    TextButton(shape = pill(), onClick = { pasting = true }) { Text("Paste your own") }
+                }
+            }
+        }
+        when {
+            searching -> item { LoadingIndicator(Modifier.padding(top = 16.dp)) }
+            offline -> item { Hint("Couldn't reach the lyrics service. Check your connection, or paste them yourself.") }
+            results?.isEmpty() == true -> item { Hint("Nothing found. Try fewer words, or paste them yourself.") }
+            else -> items(results.orEmpty()) { c -> CandidateRow(c, finder.songDurationMs) { finder.choose(c.lyrics) } }
+        }
+    }
+    if (pasting) PasteLyricsDialog(onDismiss = { pasting = false }, onSave = { pasting = false; finder.paste(it) })
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+@Composable
+private fun CandidateRow(c: LyricsCandidate, songDurationMs: Long, onClick: () -> Unit) {
+    val kind = when (c.lyrics) {
+        is Lyrics.Synced -> "Synced"
+        is Lyrics.Plain -> "Plain"
+        Lyrics.Instrumental -> "Instrumental"
+    }
+    // How far the result's length is from the song's: the quickest tell for the right version.
+    val off = if (songDurationMs > 0 && c.durationMs > 0) (c.durationMs - songDurationMs) / 1000 else null
+    val length = buildString {
+        if (c.durationMs > 0) append(formatDuration(c.durationMs))
+        if (off != null) append(if (off == 0L) " (same length)" else " (${if (off > 0) "+" else ""}${off}s)")
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(rounded(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(c.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            listOf(c.artist, c.album, length, kind).filter { it.isNotBlank() }.joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PasteLyricsDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Paste lyrics") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Plain text, or LRC with [mm:ss.xx] times to keep them in sync.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    minLines = 6,
+                    maxLines = 12,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { Button(shape = pill(), onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text("Save") } },
+        dismissButton = { TextButton(shape = pill(), onClick = onDismiss) { Text("Cancel") } },
+    )
 }

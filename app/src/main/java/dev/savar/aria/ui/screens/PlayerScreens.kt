@@ -286,6 +286,12 @@ fun NowPlayingScreen(
                 NowPlayingMenu(
                     showLyrics = showLyrics,
                     onToggleLyrics = { onShowLyrics(!showLyrics) },
+                    // Wrong lyrics stuck in the cache: forget them and open the search/paste screen.
+                    onChangeLyrics = {
+                        scope.launch { container.lyrics.forget(lyricsRequest) }
+                        lyrics = LyricsState.Editing(container.lyrics.editQuery(lyricsRequest))
+                        onShowLyrics(true)
+                    },
                     onAlbum = {
                         val id = player.currentId ?: return@NowPlayingMenu
                         container.library.song(id)?.let { onOpenAlbum(it.albumId) }
@@ -339,11 +345,20 @@ fun NowPlayingScreen(
                     LyricsPane(
                         state = lyrics,
                         vm = vm,
-                        onSearch = { q ->
-                            scope.launch {
-                                lyrics = LyricsState.Loading
-                                lyrics = container.lyrics.search(lyricsRequest, q)
-                            }
+                        finder = remember(lyricsRequest) {
+                            LyricsFinder(
+                                search = { q -> container.lyrics.candidates(lyricsRequest, q) },
+                                choose = { l ->
+                                    lyrics = LyricsState.Found(l)
+                                    scope.launch { container.lyrics.use(lyricsRequest, l) }
+                                },
+                                paste = { text ->
+                                    val l = container.lyrics.parsePasted(text)
+                                    lyrics = LyricsState.Found(l)
+                                    scope.launch { container.lyrics.use(lyricsRequest, l) }
+                                },
+                                songDurationMs = lyricsRequest.durationMs,
+                            )
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -428,6 +443,7 @@ fun NowPlayingScreen(
 private fun NowPlayingMenu(
     showLyrics: Boolean,
     onToggleLyrics: () -> Unit,
+    onChangeLyrics: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: () -> Unit,
     onEditTags: () -> Unit,
@@ -440,6 +456,9 @@ private fun NowPlayingMenu(
                 text = { Text(if (showLyrics) "Hide lyrics" else "Lyrics") },
                 onClick = { open = false; onToggleLyrics() },
             )
+            if (showLyrics) {
+                DropdownMenuItem(text = { Text("Change lyrics") }, onClick = { open = false; onChangeLyrics() })
+            }
             DropdownMenuItem(text = { Text("Go to album") }, onClick = { open = false; onAlbum() })
             DropdownMenuItem(text = { Text("Go to artist") }, onClick = { open = false; onArtist() })
             DropdownMenuItem(text = { Text("Edit tags") }, onClick = { open = false; onEditTags() })

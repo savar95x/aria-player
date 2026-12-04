@@ -31,7 +31,19 @@ sealed interface LyricsState {
     /** [query] pre-fills the manual search box. */
     data class NotFound(val query: String) : LyricsState
     data class Failed(val query: String) : LyricsState
+    /** "Change lyrics" from the menu: the cache was cleared, show the search/paste screen. */
+    data class Editing(val query: String) : LyricsState
 }
+
+/** One LRCLIB search result, shown in the picker so you choose instead of Aria guessing. */
+@Immutable
+data class LyricsCandidate(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val lyrics: Lyrics,
+)
 
 /** What we know about the track we want lyrics for. */
 data class LyricsRequest(
@@ -90,15 +102,49 @@ class LyricsRepository(private val context: Context) {
         }
     }
 
-    /** Free-text search, for when automatic matching misses. */
-    suspend fun search(req: LyricsRequest, query: String): LyricsState = withContext(Dispatchers.IO) {
+    /** Free-text search returning every usable result, closest length first, for the picker. */
+    suspend fun candidates(req: LyricsRequest, query: String): List<LyricsCandidate>? = withContext(Dispatchers.IO) {
         try {
             val results = JSONArray(String(get("https://lrclib.net/api/search?q=" + Uri.encode(query))))
-            pickBest(results, req.durationMs, strict = false)?.let { save(req.key, it); LyricsState.Found(it) }
-                ?: LyricsState.NotFound(query)
+            (0 until results.length()).mapNotNull { i ->
+                val o = results.getJSONObject(i)
+                val lyrics = fromResult(o) ?: return@mapNotNull null
+                LyricsCandidate(
+                    title = o.optString("trackName"),
+                    artist = o.optString("artistName"),
+                    album = o.optString("albumName"),
+                    durationMs = (o.optDouble("duration", 0.0) * 1000).toLong(),
+                    lyrics = lyrics,
+                )
+            }.sortedWith(
+                compareBy(
+                    { if (req.durationMs > 0) abs(it.durationMs - req.durationMs) else 0L },
+                    { if (it.lyrics is Lyrics.Synced) 0 else 1 },
+                ),
+            )
+        } catch (e: FileNotFoundException) {
+            emptyList()
         } catch (e: Exception) {
-            LyricsState.Failed(query)
+            null // offline / service down
         }
+    }
+
+    /** Keep these lyrics for the song (picked from search or pasted). */
+    suspend fun use(req: LyricsRequest, lyrics: Lyrics) = withContext(Dispatchers.IO) {
+        clear(req.key)
+        save(req.key, lyrics)
+    }
+
+    /** Your own lyrics: plain text, or LRC with [mm:ss.xx] stamps (synced). */
+    fun parsePasted(text: String): Lyrics = fromText(text.trim())
+
+    /** Forget whatever was cached for the song, so it can be searched or pasted again. */
+    suspend fun forget(req: LyricsRequest) = withContext(Dispatchers.IO) { clear(req.key) }
+
+    fun editQuery(req: LyricsRequest) = "${cleanTitle(req.title, req.artist)} ${primaryArtist(req.artist)}".trim()
+
+    private fun clear(key: String) {
+        listOf("lrc", "txt", "inst").forEach { File(dir, "$key.$it").delete() }
     }
 
     // ---- cache -------------------------------------------------------------------------------
