@@ -195,6 +195,7 @@ class LyricsFinder(
  * Search LRCLIB and **pick** the right result (Aria used to keep the first hit, and a wrong one
  * stuck), or paste your own lyrics for songs no service has (YouTube-only releases etc.).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ManualSearch(title: String, initial: String, finder: LyricsFinder) {
     var query by remember(initial) { mutableStateOf(initial) }
