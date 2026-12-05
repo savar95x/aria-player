@@ -8,6 +8,9 @@ import dev.savar.aria.ui.theme.pill
 import dev.savar.aria.ui.theme.albumArtShape
 import dev.savar.aria.ui.theme.rounded
 import dev.savar.aria.data.Album
+import dev.savar.aria.share.ShareStorySheet
+import dev.savar.aria.share.StoryContent
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
@@ -102,11 +105,25 @@ fun AlbumScreen(
     // A song's own MediaStore album id may belong to a merged album with a different id.
     val album = albums.firstOrNull { it.id == albumId } ?: albums.firstOrNull { a -> a.songs.any { it.albumId == albumId } }
     val pinned = album != null && album.pinKey in settings?.pinnedAlbums.orEmpty()
+    var shareStory by remember { mutableStateOf<StoryContent?>(null) }
+    shareStory?.let { ShareStorySheet(it) { shareStory = null } }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BackTopBar(onBack = onBack) {
                 if (album != null) {
+                    IconButton(onClick = {
+                        shareStory = StoryContent(
+                            art = album.art,
+                            title = album.title,
+                            subtitle = album.artist,
+                            detail = listOfNotNull(
+                                album.year.takeIf { it > 0 }?.toString(),
+                                "${album.songs.size} ${if (album.songs.size == 1) "song" else "songs"}",
+                            ).joinToString(" · "),
+                            searchText = "${album.title} – ${album.artist}",
+                        )
+                    }) { Icon(Icons.Rounded.Share, "Share to story", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     IconButton(onClick = { container.settings.togglePinned(album) }) {
                         Icon(
                             if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,

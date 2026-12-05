@@ -49,6 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.togetherWith
 import dev.savar.aria.data.LyricsRequest
 import dev.savar.aria.data.LyricsState
+import dev.savar.aria.share.ShareStorySheet
+import dev.savar.aria.share.StoryContent
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -253,6 +255,7 @@ fun NowPlayingScreen(
         if (showLyrics && lyrics == LyricsState.Loading) lyrics = container.lyrics.load(lyricsRequest)
     }
     val scope = rememberCoroutineScope()
+    var shareStory by remember { mutableStateOf<StoryContent?>(null) }
     // Tapping the artist line opens that artist (same as "Go to artist" in the menu).
     // Links without an artist tag stay plain text.
     val artistName = meta.artist?.toString()?.takeIf { it.isNotBlank() }
@@ -291,6 +294,17 @@ fun NowPlayingScreen(
                         scope.launch { container.lyrics.forget(lyricsRequest) }
                         lyrics = LyricsState.Editing(container.lyrics.editQuery(lyricsRequest))
                         onShowLyrics(true)
+                    },
+                    onShare = {
+                        val title = meta.titleText
+                        val artist = meta.artistText
+                        shareStory = StoryContent(
+                            art = container.artFor(player.currentId),
+                            title = title,
+                            subtitle = artist,
+                            detail = song?.album?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) },
+                            searchText = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" – "),
+                        )
                     },
                     onAlbum = {
                         val id = player.currentId ?: return@NowPlayingMenu
@@ -437,6 +451,7 @@ fun NowPlayingScreen(
     }
     if (showQueue) QueueSheet(player, vm, artFor = { id -> container.artFor(id)?.copy(sizePx = 160) }) { onShowQueue(false) }
     if (showSleep) SleepTimerSheet(vm) { showSleep = false }
+    shareStory?.let { ShareStorySheet(it) { shareStory = null } }
 }
 
 @Composable
@@ -444,6 +459,7 @@ private fun NowPlayingMenu(
     showLyrics: Boolean,
     onToggleLyrics: () -> Unit,
     onChangeLyrics: () -> Unit,
+    onShare: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: () -> Unit,
     onEditTags: () -> Unit,
@@ -459,6 +475,7 @@ private fun NowPlayingMenu(
             if (showLyrics) {
                 DropdownMenuItem(text = { Text("Change lyrics") }, onClick = { open = false; onChangeLyrics() })
             }
+            DropdownMenuItem(text = { Text("Share to story") }, onClick = { open = false; onShare() })
             DropdownMenuItem(text = { Text("Go to album") }, onClick = { open = false; onAlbum() })
             DropdownMenuItem(text = { Text("Go to artist") }, onClick = { open = false; onArtist() })
             DropdownMenuItem(text = { Text("Edit tags") }, onClick = { open = false; onEditTags() })

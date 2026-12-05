@@ -142,6 +142,11 @@ app/src/main/java/dev/savar/aria/
     WidgetActionReceiver  widget buttons -> player (direct call if running, else MediaController)
 dev/savar/kit/         Shared kit, byte-identical in all four apps (updater, update card/row, rows, text styles,
                        font page + typeface picker); see docs/KIT.md
+  share/
+    StoryCard.kt       1080×1920 Instagram story card drawn with Canvas (blurred cover backdrop tinted by
+                       Palette, big rounded cover with glow, title/artist/detail); FileProvider "<pkg>.share"
+    ShareStorySheet    Preview sheet: "Instagram story" (ACTION_SEND to com.instagram.android, song name
+                       copied for Instagram's music sticker) or "Other apps"
   ui/
     Pages.kt           Own navigator: back stack, PageHost, transitions (see Navigation below)
     AriaRoot.kt        Routes, dock (mini player + ShortNavigationBar), drawing of the now-playing sheet,
@@ -195,6 +200,11 @@ a 400ms debounce) froze the app or swallowed taps.
 
 **Artist page.** Header, then an "Albums" row (every album holding one of the artist's songs, newest
 first; covers share `album-<id>` with the album page), then "Songs".
+
+**Share to story.** Now playing ⋮ → "Share to story" (song) and the share icon on the album page. The
+card leaves an empty band below the text for Instagram's own music sticker (Aria isn't a streaming service,
+so the owner adds the same song from Instagram's library; the "Title – Artist" text is copied to help). No
+Facebook App ID, so it goes through Instagram's normal share (pick "Story"), not the ADD_TO_STORY intent.
 
 **Routes** (AriaRoot): `home`, `search`, `album/<id>`, `artist/<Uri-encoded name>`, `settings`, `fonts`,
 `typeface`, `folders`, `tags/<songId>`. Always open artists through `library.mainArtist(name)` so
