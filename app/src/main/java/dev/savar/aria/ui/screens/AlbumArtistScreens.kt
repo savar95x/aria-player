@@ -270,8 +270,9 @@ fun ArtistScreen(
                     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                         ArtistSection("Albums")
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            // 12 + the tile's own 4dp padding lines the covers up with the "Albums" title.
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             items(albums, key = { it.id }) { album -> ArtistAlbumTile(album) { onAlbum(album.id) } }
                         }
@@ -299,7 +300,9 @@ private fun ArtistSection(text: String) {
 /** An album on the artist page; its cover morphs into the album page like the Albums tab's. */
 @Composable
 private fun ArtistAlbumTile(album: Album, onClick: () -> Unit) {
-    Column(Modifier.width(140.dp).clip(rounded(12.dp)).clickable(onClick = onClick)) {
+    // The rounded press area is padded out around the cover and text: clipped flush, its bottom-left
+    // corner shaved the first digit off the year.
+    Column(Modifier.clip(rounded(16.dp)).clickable(onClick = onClick).padding(4.dp).width(140.dp)) {
         ArtImage(
             album.art.copy(sizePx = 400),
             Modifier.sharedArt("album-${album.id}").size(140.dp),
@@ -313,5 +316,6 @@ private fun ArtistAlbumTile(album: Album, onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+        Spacer(Modifier.height(4.dp))
     }
 }
