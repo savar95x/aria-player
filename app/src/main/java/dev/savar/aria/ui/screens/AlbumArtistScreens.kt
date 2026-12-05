@@ -8,6 +8,9 @@ import dev.savar.aria.ui.theme.pill
 import dev.savar.aria.ui.theme.albumArtShape
 import dev.savar.aria.ui.theme.rounded
 import dev.savar.aria.data.Album
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.MoreVert
 import dev.savar.aria.share.ShareStorySheet
 import dev.savar.aria.share.StoryContent
 import androidx.compose.material.icons.rounded.Share
@@ -111,25 +114,33 @@ fun AlbumScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BackTopBar(onBack = onBack) {
+                // One ⋮ like now playing; two different-looking icons up here looked messy.
                 if (album != null) {
-                    IconButton(onClick = {
-                        shareStory = StoryContent(
-                            art = album.art,
-                            title = album.title,
-                            subtitle = album.artist,
-                            detail = listOfNotNull(
-                                album.year.takeIf { it > 0 }?.toString(),
-                                "${album.songs.size} ${if (album.songs.size == 1) "song" else "songs"}",
-                            ).joinToString(" · "),
-                            searchText = "${album.title} – ${album.artist}",
-                        )
-                    }) { Icon(Icons.Rounded.Share, "Share to story", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    IconButton(onClick = { container.settings.togglePinned(album) }) {
-                        Icon(
-                            if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                            if (pinned) "Unpin album" else "Pin album",
-                            tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Share to story") },
+                                onClick = {
+                                    menu = false
+                                    shareStory = StoryContent(
+                                        art = album.art,
+                                        title = album.title,
+                                        subtitle = album.artist,
+                                        detail = listOfNotNull(
+                                            album.year.takeIf { it > 0 }?.toString(),
+                                            "${album.songs.size} ${if (album.songs.size == 1) "song" else "songs"}",
+                                        ).joinToString(" · "),
+                                        searchText = "${album.title} – ${album.artist}",
+                                    )
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (pinned) "Unpin album" else "Pin album") },
+                                onClick = { menu = false; container.settings.togglePinned(album) },
+                            )
+                        }
                     }
                 }
             }

@@ -201,7 +201,8 @@ a 400ms debounce) froze the app or swallowed taps.
 **Artist page.** Header, then an "Albums" row (every album holding one of the artist's songs, newest
 first; covers share `album-<id>` with the album page), then "Songs".
 
-**Share to story.** Now playing ⋮ → "Share to story" (song) and the share icon on the album page. The
+**Share to story.** Now playing ⋮ → "Share to story" (song) and the album page's ⋮ (which also holds Pin/Unpin; a share icon next to the pin
+icon looked messy to the owner). The
 card leaves an empty band below the text for Instagram's own music sticker (Aria isn't a streaming service,
 so the owner adds the same song from Instagram's library; the "Title – Artist" text is copied to help). No
 Facebook App ID, so it goes through Instagram's normal share (pick "Story"), not the ADD_TO_STORY intent.
