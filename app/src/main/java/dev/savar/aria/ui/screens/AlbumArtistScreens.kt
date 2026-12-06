@@ -133,6 +133,7 @@ fun AlbumScreen(
                                             "${album.songs.size} ${if (album.songs.size == 1) "song" else "songs"}",
                                         ).joinToString(" · "),
                                         searchText = "${album.title} – ${album.artist}",
+                                        label = "ON REPEAT",
                                     )
                                 },
                             )

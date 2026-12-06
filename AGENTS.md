@@ -143,9 +143,12 @@ app/src/main/java/dev/savar/aria/
 dev/savar/kit/         Shared kit, byte-identical in all four apps (updater, update card/row, rows, text styles,
                        font page + typeface picker); see docs/KIT.md
   share/
-    StoryCard.kt       1080×1920 Instagram story card drawn with Canvas (blurred cover backdrop tinted by
-                       Palette, big rounded cover with glow, title/artist/detail); FileProvider "<pkg>.share"
-    ShareStorySheet    Preview sheet: "Instagram story" (ACTION_SEND to com.instagram.android, song name
+    StoryCard.kt       1080×1920 Instagram story cards drawn with Canvas, three layouts: Classic (centred
+                       cover + title + progress row), Lyric (a lyric line as a big quote, small cover caption),
+                       Full (cover fills the story, poster text). Shared backdrop: box-blurred cover tinted by
+                       Palette + film grain + vignette. Drawn in the user's app font. FileProvider "<pkg>.share"
+    ShareStorySheet    Preview pager (swipe layouts; Lyric only when the song has lyrics, tap/"Change line"
+                       to pick the line), "Instagram story" (ACTION_SEND to com.instagram.android, song name
                        copied for Instagram's music sticker) or "Other apps"
   ui/
     Pages.kt           Own navigator: back stack, PageHost, transitions (see Navigation below)

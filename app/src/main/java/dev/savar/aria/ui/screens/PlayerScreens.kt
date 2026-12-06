@@ -49,6 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.togetherWith
 import dev.savar.aria.data.LyricsRequest
 import dev.savar.aria.data.LyricsState
+import dev.savar.aria.data.Lyrics
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.savar.aria.share.ShareStorySheet
 import dev.savar.aria.share.StoryContent
 import kotlinx.coroutines.launch
@@ -298,13 +300,25 @@ fun NowPlayingScreen(
                     onShare = {
                         val title = meta.titleText
                         val artist = meta.artistText
-                        shareStory = StoryContent(
-                            art = container.artFor(player.currentId),
-                            title = title,
-                            subtitle = artist,
-                            detail = song?.album?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) },
-                            searchText = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" – "),
-                        )
+                        val position = vm.position()
+                        scope.launch {
+                            // Lyrics for the Lyric layout: already loaded if the pane was open, else a
+                            // quick look (cache/file first; gives up after 3 s so the sheet isn't held up).
+                            val found = (lyrics as? LyricsState.Found)?.lyrics
+                                ?: (withTimeoutOrNull(3_000) { container.lyrics.load(lyricsRequest) } as? LyricsState.Found)?.lyrics
+                            val (lines, index) = storyLines(found, position)
+                            shareStory = StoryContent(
+                                art = container.artFor(player.currentId),
+                                title = title,
+                                subtitle = artist,
+                                detail = song?.album?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) },
+                                searchText = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" – "),
+                                lyrics = lines,
+                                lyricIndex = index,
+                                positionMs = position,
+                                durationMs = player.durationMs,
+                            )
+                        }
                     },
                     onAlbum = {
                         val id = player.currentId ?: return@NowPlayingMenu
@@ -631,4 +645,18 @@ private fun PresetChip(minutes: Int, modifier: Modifier, onClick: () -> Unit) {
         label = { Text(if (minutes < 60) "$minutes min" else "${minutes / 60}h${if (minutes % 60 > 0) " ${minutes % 60}m" else ""}") },
         modifier = modifier,
     )
+}
+
+/** Lines for the story's Lyric layout, and the one playing at [positionMs] (first real line if unsynced). */
+private fun storyLines(lyrics: Lyrics?, positionMs: Long): Pair<List<String>, Int> = when (lyrics) {
+    is Lyrics.Synced -> {
+        val lines = lyrics.lines.map { it.text }
+        val playing = lyrics.lines.indexOfLast { it.timeMs <= positionMs && it.text.isNotBlank() }
+        lines to (if (playing >= 0) playing else lines.indexOfFirst { it.isNotBlank() }.coerceAtLeast(0))
+    }
+    is Lyrics.Plain -> {
+        val lines = lyrics.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        lines to 0
+    }
+    else -> emptyList<String>() to 0
 }
