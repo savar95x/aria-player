@@ -68,7 +68,7 @@ fun ShareStorySheet(content: StoryContent, onDismiss: () -> Unit) {
         StoryLayout.entries.filter { it != StoryLayout.Lyric || content.lyrics.isNotEmpty() }
     }
     val pager = rememberPagerState { layouts.size }
-    var lyricIndex by remember(content) { mutableIntStateOf(content.lyricIndex) }
+    var lyricLines by remember(content) { mutableStateOf(listOf(content.lyricIndex)) }
     var picking by remember { mutableStateOf(false) }
     // Draw the cards in the user's app font (their Font setting), like the rest of Aria.
     val resolver = LocalFontFamilyResolver.current
@@ -89,8 +89,8 @@ fun ShareStorySheet(content: StoryContent, onDismiss: () -> Unit) {
                 modifier = Modifier.height(440.dp),
             ) { page ->
                 val layout = layouts[page]
-                LaunchedEffect(layout, if (layout == StoryLayout.Lyric) lyricIndex else -1, fonts) {
-                    cards[layout] = StoryCard.render(context, content, layout, fonts, lyricIndex)
+                LaunchedEffect(layout, if (layout == StoryLayout.Lyric) lyricLines else null, fonts) {
+                    cards[layout] = StoryCard.render(context, content, layout, fonts, lyricLines)
                 }
                 Box(
                     Modifier
@@ -115,7 +115,7 @@ fun ShareStorySheet(content: StoryContent, onDismiss: () -> Unit) {
                 }
             }
             if (current == StoryLayout.Lyric) {
-                TextButton(shape = pill(), onClick = { picking = true }) { Text("Change line") }
+                TextButton(shape = pill(), onClick = { picking = true }) { Text("Choose lines") }
             } else {
                 Text(
                     "Add the song with Instagram's music sticker: its name is copied when you share.",
@@ -153,38 +153,61 @@ fun ShareStorySheet(content: StoryContent, onDismiss: () -> Unit) {
     if (picking) {
         LyricLinePicker(
             lines = content.lyrics,
-            selected = lyricIndex,
-            onPick = { lyricIndex = it; picking = false },
+            initial = lyricLines,
+            onDone = { lyricLines = it; picking = false },
             onDismiss = { picking = false },
         )
     }
 }
 
+private const val MAX_LINES = 5
+
+/** Tick up to [MAX_LINES] lines; they show on the card in song order, one per row. */
 @Composable
-private fun LyricLinePicker(lines: List<String>, selected: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 2).coerceAtLeast(0))
+private fun LyricLinePicker(lines: List<String>, initial: List<Int>, onDone: (List<Int>) -> Unit, onDismiss: () -> Unit) {
+    var picked by remember { mutableStateOf(initial.toSet()) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = ((initial.minOrNull() ?: 0) - 2).coerceAtLeast(0))
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pick a line") },
+        title = { Text("Pick lines") },
         text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp), state = list) {
-                itemsIndexed(lines) { i, line ->
-                    if (line.isBlank()) return@itemsIndexed
-                    Text(
-                        line,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (i == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(rounded(12.dp))
-                            .clickable { onPick(i) }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                    )
+            Column {
+                Text(
+                    "Up to $MAX_LINES. ${picked.size} picked.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                LazyColumn(Modifier.heightIn(max = 420.dp), state = list) {
+                    itemsIndexed(lines) { i, line ->
+                        if (line.isBlank()) return@itemsIndexed
+                        val on = i in picked
+                        val canAdd = picked.size < MAX_LINES
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = when {
+                                on -> MaterialTheme.colorScheme.onSecondaryContainer
+                                canAdd -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                            },
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                                .clip(rounded(12.dp))
+                                .background(if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable(enabled = on || canAdd) { picked = if (on) picked - i else picked + i }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                        )
+                    }
                 }
             }
         },
-        confirmButton = { TextButton(shape = pill(), onClick = onDismiss) { Text("Done") } },
+        confirmButton = {
+            TextButton(shape = pill(), enabled = picked.isNotEmpty(), onClick = { onDone(picked.sorted()) }) { Text("Done") }
+        },
+        dismissButton = { TextButton(shape = pill(), onClick = onDismiss) { Text("Cancel") } },
     )
 }

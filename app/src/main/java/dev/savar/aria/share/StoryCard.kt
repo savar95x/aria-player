@@ -75,7 +75,7 @@ object StoryCard {
         content: StoryContent,
         layout: StoryLayout,
         fonts: StoryFonts,
-        lyricIndex: Int = content.lyricIndex,
+        lyricLines: List<Int> = listOf(content.lyricIndex),
     ): Bitmap = withContext(Dispatchers.Default) {
         val cover = content.art?.let { loadCover(context, it) }
         val out = createBitmap(W, H)
@@ -85,7 +85,7 @@ object StoryCard {
         val deep = palette?.darkMutedSwatch?.rgb ?: ColorUtils.blendARGB(accent, Color.BLACK, 0.7f)
         when (layout) {
             StoryLayout.Classic -> classic(canvas, content, cover, accent, deep, fonts)
-            StoryLayout.Lyric -> lyric(canvas, content, cover, accent, deep, fonts, lyricIndex)
+            StoryLayout.Lyric -> lyric(canvas, content, cover, accent, deep, fonts, lyricLines)
             StoryLayout.FullBleed -> fullBleed(canvas, content, cover, accent, deep, fonts)
         }
         out
@@ -112,11 +112,12 @@ object StoryCard {
         if (content.durationMs > 0) progressRow(c, content, y + 70f, fonts)
     }
 
-    /** The lyric line takes the stage; the song is a small caption with its cover. */
-    private fun lyric(c: Canvas, content: StoryContent, cover: Bitmap?, accent: Int, deep: Int, fonts: StoryFonts, index: Int) {
+    /** The picked lyric lines take the stage (one per row, in song order); the song is a small caption. */
+    private fun lyric(c: Canvas, content: StoryContent, cover: Bitmap?, accent: Int, deep: Int, fonts: StoryFonts, indices: List<Int>) {
         backdrop(c, cover, accent, deep, stronger = true)
         val left = 96f
-        val line = content.lyrics.getOrNull(index)?.takeIf { it.isNotBlank() } ?: content.title
+        val line = indices.sorted().mapNotNull { content.lyrics.getOrNull(it)?.takeIf(String::isNotBlank) }
+            .joinToString("\n").ifBlank { content.title }
         val thumb = RectF(left, 220f, left + 150f, 370f)
         coverWithGlow(c, cover, thumb, 22f, accent, glow = false)
         val captionW = (W - thumb.right - 32f - left).toInt()
@@ -130,11 +131,12 @@ object StoryCard {
         }
         c.drawText("“", left - 12f, 720f, quote)
         val width = (W - left * 2).toInt()
+        // As large as fits: shrink until it's within ~8 rows (several picked lines need more room).
         var sizePx = 92f
-        var layout = layoutFor(line, width, fonts.bold, sizePx, Color.WHITE, 8, tracking = -0.02f)
-        while (layout.lineCount > 6 && sizePx > 56f) {
+        var layout = layoutFor(line, width, fonts.bold, sizePx, Color.WHITE, 12, tracking = -0.02f)
+        while (layout.lineCount > 8 && sizePx > 48f) {
             sizePx -= 6f
-            layout = layoutFor(line, width, fonts.bold, sizePx, Color.WHITE, 8, tracking = -0.02f)
+            layout = layoutFor(line, width, fonts.bold, sizePx, Color.WHITE, 12, tracking = -0.02f)
         }
         c.save()
         c.translate(left, 760f)
