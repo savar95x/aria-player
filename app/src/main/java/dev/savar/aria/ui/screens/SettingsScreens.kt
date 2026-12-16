@@ -216,7 +216,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onFolders: () ->
                                     selected = s.themeMode == mode,
                                     onClick = { store.setTheme(mode) },
                                     shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size, CircleShape) /* ignores the roundness setting */,
-                                ) { Text(mode.name, maxLines = 1) }
+                                ) { Text(if (mode == ThemeMode.System) "Auto" else mode.name, maxLines = 1) }
                             }
                         }
                     }

@@ -277,7 +277,7 @@ fun ThemeRow(selected: Int, iconShape: Shape = CircleShape, segmentShape: Corner
     KitPad {
         KitIconTitle(Icons.Rounded.DarkMode, "Theme", iconShape)
         Spacer(Modifier.height(12.dp))
-        KitSegmented(listOf(0, 1, 2), selected, { listOf("System", "Light", "Dark")[it] }, shape = segmentShape, onSelect = onSelect)
+        KitSegmented(listOf(0, 1, 2), selected, { listOf("Auto", "Light", "Dark")[it] }, shape = segmentShape, onSelect = onSelect)
     }
 }
 
